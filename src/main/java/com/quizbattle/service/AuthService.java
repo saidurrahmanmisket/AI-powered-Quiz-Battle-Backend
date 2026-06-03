@@ -47,7 +47,6 @@ public class AuthService {
                 .email(request.getEmail())
                 .password(passwordEncoder.encode(request.getPassword()))
                 .role(User.Role.ROLE_USER)
-                .enabled(true)
                 .build();
 
         userRepository.save(user);
