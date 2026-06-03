@@ -17,20 +17,21 @@ public class GameRoom {
 
     public GameRoom(String name, int maxPlayers) {
         this();
-        this.name = name;
+        this.name       = name;
         this.maxPlayers = maxPlayers;
     }
 
-    public String getId() { return id; }
-    public void setId(String id) { this.id = id; }
-    public String getName() { return name; }
-    public void setName(String name) { this.name = name; }
-    public List<String> getPlayers() { return players; }
-    public void setPlayers(List<String> players) { this.players = players; }
-    public int getMaxPlayers() { return maxPlayers; }
-    public void setMaxPlayers(int maxPlayers) { this.maxPlayers = maxPlayers; }
-    public int getCountdown() { return countdown; }
-    public void setCountdown(int countdown) { this.countdown = countdown; }
-    public RoomStatus getStatus() { return status; }
-    public void setStatus(RoomStatus status) { this.status = status; }
+    public String getId()                  { return id; }
+    public String getRoomId()              { return id; } // alias for BattleService
+    public void setId(String id)           { this.id = id; }
+    public String getName()                { return name; }
+    public void setName(String name)       { this.name = name; }
+    public List<String> getPlayers()       { return players; }
+    public void setPlayers(List<String> p) { this.players = p; }
+    public int getMaxPlayers()             { return maxPlayers; }
+    public void setMaxPlayers(int mp)      { this.maxPlayers = mp; }
+    public int getCountdown()              { return countdown; }
+    public void setCountdown(int c)        { this.countdown = c; }
+    public RoomStatus getStatus()          { return status; }
+    public void setStatus(RoomStatus s)    { this.status = s; }
 }

@@ -2,6 +2,9 @@ package com.quizbattle.service;
 
 import com.quizbattle.model.GameRoom;
 import com.quizbattle.model.RoomStatus;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -13,17 +16,26 @@ import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class GameService {
+
+    private static final Logger log = LoggerFactory.getLogger(GameService.class);
+    private static final int LOBBY_COUNTDOWN_SECONDS = 30;
+
     private final Map<String, GameRoom> rooms = new ConcurrentHashMap<>();
     private final SimpMessagingTemplate messagingTemplate;
+    private final BattleService battleService;
 
-    public GameService(SimpMessagingTemplate messagingTemplate) {
+    public GameService(SimpMessagingTemplate messagingTemplate,
+                       @Lazy BattleService battleService) {
         this.messagingTemplate = messagingTemplate;
-        // Initialize a default room
-        createRoom("Battle Arena", 20);
+        this.battleService     = battleService;
+        // Seed a default room so players have somewhere to go
+        createRoom("Battle Arena #1", 4);
+        createRoom("Battle Arena #2", 4);
     }
 
     public GameRoom createRoom(String name, int maxPlayers) {
         GameRoom room = new GameRoom(name, maxPlayers);
+        room.setCountdown(LOBBY_COUNTDOWN_SECONDS);
         rooms.put(room.getId(), room);
         return room;
     }
@@ -38,16 +50,22 @@ public class GameService {
 
     public void joinRoom(String roomId, String username) {
         GameRoom room = rooms.get(roomId);
-        if (room != null && room.getPlayers().size() < room.getMaxPlayers()) {
-            room.getPlayers().add(username);
-            broadcastRoomUpdate(room);
-        }
+        if (room == null) return;
+        if (room.getStatus() != RoomStatus.WAITING) return;
+        if (room.getPlayers().contains(username)) return;
+        if (room.getPlayers().size() >= room.getMaxPlayers()) return;
+        room.getPlayers().add(username);
+        broadcastRoomUpdate(room);
     }
 
     public void leaveRoom(String roomId, String username) {
         GameRoom room = rooms.get(roomId);
         if (room != null) {
             room.getPlayers().remove(username);
+            // Reset countdown if room becomes empty
+            if (room.getPlayers().isEmpty() && room.getStatus() == RoomStatus.WAITING) {
+                room.setCountdown(LOBBY_COUNTDOWN_SECONDS);
+            }
             broadcastRoomUpdate(room);
         }
     }
@@ -56,19 +74,42 @@ public class GameService {
     public void updateCountdowns() {
         rooms.values().forEach(room -> {
             if (room.getStatus() == RoomStatus.WAITING && !room.getPlayers().isEmpty()) {
-                room.setCountdown(room.getCountdown() - 1);
-                
-                if (room.getCountdown() <= 0) {
-                    // Logic for starting the game or injecting bots (Phase 4)
-                    room.setStatus(RoomStatus.PLAYING);
-                    // For now, just reset for demo purposes or keep as playing
-                }
+                int newCountdown = room.getCountdown() - 1;
+                room.setCountdown(newCountdown);
                 broadcastRoomUpdate(room);
+
+                if (newCountdown <= 0) {
+                    // Transition to game
+                    log.info("Lobby countdown expired for room {} — starting battle", room.getId());
+                    room.setStatus(RoomStatus.STARTING);
+                    battleService.prepareAndStart(room);
+                    // After game starts, re-seed a new room of same name for future players
+                    scheduleRoomReset(room.getId(), room.getName());
+                }
+            }
+
+            // If room is FULL (max players), start immediately
+            if (room.getStatus() == RoomStatus.WAITING &&
+                room.getPlayers().size() >= room.getMaxPlayers()) {
+                log.info("Room {} is full — starting immediately", room.getId());
+                room.setStatus(RoomStatus.STARTING);
+                battleService.prepareAndStart(room);
+                scheduleRoomReset(room.getId(), room.getName());
             }
         });
     }
 
-    private void broadcastRoomUpdate(GameRoom room) {
+    private void scheduleRoomReset(String oldRoomId, String roomName) {
+        // After 2 minutes (game + results), remove old room and create fresh one
+        new Thread(() -> {
+            try { Thread.sleep(120_000); } catch (InterruptedException ignored) {}
+            rooms.remove(oldRoomId);
+            createRoom(roomName, 4);
+            log.info("Room {} reset — new room created under same name", oldRoomId);
+        }, "room-reset-" + oldRoomId).start();
+    }
+
+    public void broadcastRoomUpdate(GameRoom room) {
         messagingTemplate.convertAndSend("/topic/room/" + room.getId(), room);
     }
 }
