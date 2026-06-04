@@ -73,28 +73,27 @@ public class GameService {
     @Scheduled(fixedRate = 1000)
     public void updateCountdowns() {
         rooms.values().forEach(room -> {
+            // If room is FULL (max players), start immediately — check BEFORE decrementing
+            if (room.getStatus() == RoomStatus.WAITING &&
+                room.getPlayers().size() >= room.getMaxPlayers()) {
+                log.info("Room {} is full — starting immediately", room.getId());
+                room.setStatus(RoomStatus.STARTING);  // guard against re-entry
+                battleService.prepareAndStart(room);
+                scheduleRoomReset(room.getId(), room.getName());
+                return; // skip countdown decrement for this tick
+            }
+
             if (room.getStatus() == RoomStatus.WAITING && !room.getPlayers().isEmpty()) {
                 int newCountdown = room.getCountdown() - 1;
                 room.setCountdown(newCountdown);
                 broadcastRoomUpdate(room);
 
                 if (newCountdown <= 0) {
-                    // Transition to game
                     log.info("Lobby countdown expired for room {} — starting battle", room.getId());
-                    room.setStatus(RoomStatus.STARTING);
+                    room.setStatus(RoomStatus.STARTING); // guard against re-entry
                     battleService.prepareAndStart(room);
-                    // After game starts, re-seed a new room of same name for future players
                     scheduleRoomReset(room.getId(), room.getName());
                 }
-            }
-
-            // If room is FULL (max players), start immediately
-            if (room.getStatus() == RoomStatus.WAITING &&
-                room.getPlayers().size() >= room.getMaxPlayers()) {
-                log.info("Room {} is full — starting immediately", room.getId());
-                room.setStatus(RoomStatus.STARTING);
-                battleService.prepareAndStart(room);
-                scheduleRoomReset(room.getId(), room.getName());
             }
         });
     }

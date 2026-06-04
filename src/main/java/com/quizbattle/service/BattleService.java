@@ -60,6 +60,36 @@ public class BattleService {
        GAME INIT
        ═══════════════════════════════════════════ */
 
+    /** Returns true if there is an active (in-progress) game for the given room. */
+    public boolean isGameActive(String roomId) {
+        GameState state = activeGames.get(roomId);
+        return state != null && state.isGameActive();
+    }
+
+    /**
+     * Returns a snapshot of the current game state for REST polling.
+     * Used by GamePage on mount to catch up after missing GAME_STARTING.
+     */
+    public Map<String, Object> getGameSnapshot(String roomId, GameRoom room) {
+        Map<String, Object> snap = new LinkedHashMap<>();
+        snap.put("status", room.getStatus().name());
+        snap.put("gameActive", isGameActive(roomId));
+
+        GameState state = activeGames.get(roomId);
+        if (state != null) {
+            snap.put("players", state.getAllPlayers());
+            snap.put("scores", state.getScores());
+            snap.put("eliminated", state.getEliminated());
+            snap.put("questionActive", state.isQuestionActive());
+        } else {
+            snap.put("players", room.getPlayers());
+            snap.put("scores", Map.of());
+            snap.put("eliminated", List.of());
+            snap.put("questionActive", false);
+        }
+        return snap;
+    }
+
     /**
      * Called by GameService when lobby countdown expires.
      * Injects bots if needed, then starts the battle.
@@ -136,7 +166,9 @@ public class BattleService {
         if (state.getEliminated().contains(username)) return;
 
         Question q = state.getCurrentQuestion();
-        if (q == null || !q.getId().equals(answer.getQuestionId())) return;
+        if (q == null) return;
+        // NOTE: Do NOT gate on questionId — the client may send null.
+        // Round context (isQuestionActive flag) is sufficient to validate.
 
         // Record only first answer
         state.getRoundAnswers().putIfAbsent(username, answer.getSelectedOption());
@@ -205,10 +237,12 @@ public class BattleService {
         List<String> alive = state.getAlivePlayers();
 
         if (alive.size() <= 1 || !state.hasMoreQuestions()) {
+            // Reset processing flag before ending game
+            state.getRoundProcessing().set(false);
             // End game after short pause
             scheduler.schedule(() -> endGame(roomId), 3, TimeUnit.SECONDS);
         } else {
-            // Advance to next question after 3s
+            // Advance to next question after 3s (clearRoundAnswers also resets roundProcessing)
             scheduler.schedule(() -> advanceQuestion(roomId), 3, TimeUnit.SECONDS);
         }
     }
@@ -388,9 +422,5 @@ public class BattleService {
 
     private void broadcast(String roomId, GameEventDto event) {
         broker.convertAndSend("/topic/room/" + roomId, event);
-    }
-
-    public boolean isGameActive(String roomId) {
-        return activeGames.containsKey(roomId);
     }
 }

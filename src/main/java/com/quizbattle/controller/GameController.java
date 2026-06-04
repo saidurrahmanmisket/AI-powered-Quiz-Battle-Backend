@@ -56,6 +56,14 @@ public class GameController {
         ));
     }
 
+    @GetMapping("/rooms/{roomId}/state")
+    public ResponseEntity<Map<String, Object>> getGameState(@PathVariable String roomId) {
+        GameRoom room = gameService.getRoom(roomId);
+        if (room == null) return ResponseEntity.notFound().build();
+        Map<String, Object> state = battleService.getGameSnapshot(roomId, room);
+        return ResponseEntity.ok(state);
+    }
+
     /* ---- WebSocket message handlers ---- */
 
     @MessageMapping("/room/{roomId}/join")
