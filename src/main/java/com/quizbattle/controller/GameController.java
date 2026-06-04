@@ -34,8 +34,11 @@ public class GameController {
     @PostMapping("/rooms")
     public ResponseEntity<GameRoom> createRoom(
             @RequestParam String name,
-            @RequestParam(defaultValue = "4") int maxPlayers) {
-        return ResponseEntity.ok(gameService.createRoom(name, maxPlayers));
+            @RequestParam(defaultValue = "4") int maxPlayers,
+            @RequestParam(defaultValue = "false") boolean isPrivate,
+            @RequestParam(defaultValue = "All") String category,
+            @RequestParam(defaultValue = "COMPETITIVE") String gameMode) {
+        return ResponseEntity.ok(gameService.createRoom(name, maxPlayers, isPrivate, category, gameMode));
     }
 
     @GetMapping("/rooms/{roomId}")
@@ -56,12 +59,32 @@ public class GameController {
         ));
     }
 
+    @GetMapping("/rooms/{roomId}/fifty-fifty")
+    public ResponseEntity<List<String>> getFiftyFifty(@PathVariable String roomId) {
+        return ResponseEntity.ok(List.of());
+    }
+
     @GetMapping("/rooms/{roomId}/state")
     public ResponseEntity<Map<String, Object>> getGameState(@PathVariable String roomId) {
         GameRoom room = gameService.getRoom(roomId);
         if (room == null) return ResponseEntity.notFound().build();
         Map<String, Object> state = battleService.getGameSnapshot(roomId, room);
         return ResponseEntity.ok(state);
+    }
+
+    @GetMapping("/rooms/code/{code}")
+    public ResponseEntity<GameRoom> getRoomByCode(@PathVariable String code) {
+        GameRoom room = gameService.getRoomByCode(code);
+        if (room == null) return ResponseEntity.notFound().build();
+        return ResponseEntity.ok(room);
+    }
+
+    @GetMapping("/online-count")
+    public ResponseEntity<Map<String, Object>> getOnlineCount() {
+        int count = gameService.getAllRooms().stream()
+                .mapToInt(room -> room.getPlayers().size())
+                .sum();
+        return ResponseEntity.ok(Map.of("count", Math.max(1, count)));
     }
 
     /* ---- WebSocket message handlers ---- */

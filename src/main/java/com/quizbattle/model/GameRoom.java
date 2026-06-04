@@ -34,4 +34,18 @@ public class GameRoom {
     public void setCountdown(int c)        { this.countdown = c; }
     public RoomStatus getStatus()          { return status; }
     public void setStatus(RoomStatus s)    { this.status = s; }
+
+    private boolean isPrivate;
+    private String lobbyCode;
+    private String category = "All";
+    private String gameMode = "COMPETITIVE";
+
+    public boolean isPrivate()             { return isPrivate; }
+    public void setPrivate(boolean p)      { this.isPrivate = p; }
+    public String getLobbyCode()           { return lobbyCode; }
+    public void setLobbyCode(String code)  { this.lobbyCode = code; }
+    public String getCategory()            { return category; }
+    public void setCategory(String cat)    { this.category = cat; }
+    public String getGameMode()            { return gameMode; }
+    public void setGameMode(String mode)   { this.gameMode = mode; }
 }

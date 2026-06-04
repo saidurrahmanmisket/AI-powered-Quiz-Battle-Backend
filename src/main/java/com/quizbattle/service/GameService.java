@@ -29,12 +29,18 @@ public class GameService {
         this.messagingTemplate = messagingTemplate;
         this.battleService     = battleService;
         // Seed a default room so players have somewhere to go
-        createRoom("Battle Arena #1", 4);
-        createRoom("Battle Arena #2", 4);
+        createRoom("Battle Arena #1", 4, false, "All", "COMPETITIVE");
+        createRoom("Battle Arena #2", 4, false, "All", "COMPETITIVE");
     }
 
-    public GameRoom createRoom(String name, int maxPlayers) {
+    public GameRoom createRoom(String name, int maxPlayers, boolean isPrivate, String category, String gameMode) {
         GameRoom room = new GameRoom(name, maxPlayers);
+        room.setPrivate(isPrivate);
+        if (isPrivate) {
+            room.setLobbyCode(java.util.UUID.randomUUID().toString().substring(0, 6).toUpperCase());
+        }
+        room.setCategory(category);
+        room.setGameMode(gameMode);
         room.setCountdown(LOBBY_COUNTDOWN_SECONDS);
         rooms.put(room.getId(), room);
         return room;
@@ -46,6 +52,13 @@ public class GameService {
 
     public GameRoom getRoom(String roomId) {
         return rooms.get(roomId);
+    }
+
+    public GameRoom getRoomByCode(String code) {
+        return rooms.values().stream()
+                .filter(r -> code.equals(r.getLobbyCode()))
+                .findFirst()
+                .orElse(null);
     }
 
     public void joinRoom(String roomId, String username) {
@@ -103,7 +116,7 @@ public class GameService {
         new Thread(() -> {
             try { Thread.sleep(120_000); } catch (InterruptedException ignored) {}
             rooms.remove(oldRoomId);
-            createRoom(roomName, 4);
+            createRoom(roomName, 4, false, "All", "COMPETITIVE");
             log.info("Room {} reset — new room created under same name", oldRoomId);
         }, "room-reset-" + oldRoomId).start();
     }
